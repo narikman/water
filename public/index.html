@@ -323,6 +323,9 @@
   }
 
   function drink(ml) {
+    if (!bottleState.connected) {
+      return showToast("Ошибка: бутылка не найдена. Подключите устройство.");
+    }
     if (bottleState.goalMl <= 0) return showToast("Сначала рассчитайте норму.");
     if (bottleState.remainingMl <= 0) return showToast("Цель уже достигнута.");
     if (bottleState.inBottleMl <= 0) return showToast("В бутылке нет воды. Нажмите +500 ml.");
@@ -334,6 +337,9 @@
   }
 
   function refill(ml) {
+    if (!bottleState.connected) {
+      return showToast("Ошибка: бутылка не найдена. Подключите устройство.");
+    }
     if (bottleState.inBottleMl >= BOTTLE_CAPACITY_ML) return showToast("Бутылка уже полная (1 L).");
     const space = BOTTLE_CAPACITY_ML - bottleState.inBottleMl;
     const amount = Math.min(ml, space);
@@ -356,6 +362,11 @@
 
   $("calc-form").addEventListener("submit", function (event) {
     event.preventDefault();
+    
+    if (!bottleState.connected) {
+      return showToast("Ошибка: бутылка не найдена. Подключите устройство.");
+    }
+
     const input = validateForm();
     if (!input) return showToast("Проверьте выделенные поля.");
     const sportCalories = parseFloat($("sport").value);
