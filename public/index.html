@@ -431,7 +431,7 @@
     try {
       const headers = { "Content-Type": "application/json" };
       if (chatApiKey) headers["X-User-Api-Key"] = chatApiKey;
-      const response = await fetch("https://water-lhwi.onrender.com", { method: "POST", headers, body: JSON.stringify({ messages }) });
+      const response = await fetch("/api/chat", { method: "POST", headers, body: JSON.stringify({ messages }) });
       if (!response.ok) { let detail = ""; try { const j = await response.json(); detail = j.error || ""; } catch (_) {} throw new Error(detail || ("HTTP " + response.status)); }
       const data = await response.json();
       const reply = data.reply || "(пустой ответ)";
