@@ -4,12 +4,6 @@ const path = require("path");
 const app = express();
 const PORT = process.env.PORT || 3000;
 
-app.use((req, res, next) => {
-  res.setHeader('Access-Control-Allow-Origin', '*'); // Для теста можно так, или укажите ваш домен GitHub Pages
-  res.setHeader('Access-Control-Allow-Headers', 'Content-Type, X-User-Api-Key');
-  next();
-});
-
 app.use(express.json({ limit: "1mb" }));
 app.use(express.static(path.join(__dirname, "public")));
 
@@ -27,7 +21,7 @@ app.post("/api/chat", async (req, res) => {
     }
 
     const systemMsg = messages.find(m => m.role === "system");
-    const chatMessages = messages.filter(m => m.role !== "system");
+    const chatMessages = messages.filter(m => m.role !== "system").slice(-4);
 
     const contents = chatMessages.map(m => ({
       role: m.role === "assistant" ? "model" : "user",
@@ -37,43 +31,49 @@ app.post("/api/chat", async (req, res) => {
     const body = {
       contents: contents,
       generationConfig: {
-        maxOutputTokens: 4096,
+        maxOutputTokens: 200, // Чуть уменьшили, чтобы отвечал быстрее
         temperature: 0.7
       }
     };
 
     if (systemMsg) {
-      body.systemInstruction = {
-        parts: [{ text: systemMsg.content }]
-      };
+      body.systemInstruction = { parts: [{ text: systemMsg.content }] };
     }
 
-    const model = "gemini-3.6-flash";
+    // Используем более стабильную и быструю модель
+    const model = "gemini-3.5-flash-lite";
     const url = "https://generativelanguage.googleapis.com/v1beta/models/" + model + ":generateContent";
 
-    const upstream = await fetch(url, {
-      method: "POST",
-      headers: {
-        "Content-Type": "application/json",
-        "x-goog-api-key": apiKey
-      },
-      body: JSON.stringify(body)
-    });
+    // Пытаемся сделать запрос до 3 раз
+    for (let attempt = 1; attempt <= 3; attempt++) {
+      try {
+        const upstream = await fetch(url, {
+          method: "POST",
+          headers: {
+            "Content-Type": "application/json",
+            "x-goog-api-key": apiKey
+          },
+          body: JSON.stringify(body)
+        });
 
-    if (!upstream.ok) {
-      const text = await upstream.text();
-      return res.status(upstream.status).json({ error: text.slice(0, 500) });
+        if (upstream.ok) {
+          const data = await upstream.json();
+          const reply = data.candidates?.[0]?.content?.parts?.[0]?.text || "";
+          return res.json({ reply: reply });
+        } else {
+          const text = await upstream.text();
+          // Если это 503 (перегрузка) или 429 (лимит), ждем и пробуем снова
+          if ((upstream.status === 503 || upstream.status === 429) && attempt < 3) {
+            await new Promise(r => setTimeout(r, 1000 * attempt)); // Ждем 1 сек, потом 2 сек
+            continue; 
+          }
+          return res.status(upstream.status).json({ error: text.slice(0, 500) });
+        }
+      } catch (e) {
+        if (attempt === 3) return res.status(500).json({ error: e.message });
+      }
     }
 
-    const data = await upstream.json();
-    const reply = data.candidates
-      && data.candidates[0]
-      && data.candidates[0].content
-      && data.candidates[0].content.parts
-      && data.candidates[0].content.parts[0]
-      ? data.candidates[0].content.parts[0].text
-      : "";
-    return res.json({ reply: reply });
   } catch (err) {
     return res.status(500).json({ error: err.message || "server error" });
   }
